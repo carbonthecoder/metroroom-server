@@ -604,10 +604,11 @@ impl Server {
         response
     }
 
-    /// Proxies Klipy GIF search / trending so KLIPY_API_KEY stays strictly on the server.
-    pub async fn handle_gif_proxy(
+    /// Proxies Klipy GIF and sticker search/trending so KLIPY_API_KEY stays strictly on the server.
+    pub async fn handle_klipy_proxy(
         self: Arc<Self>,
         request: Request<Incoming>,
+        kind: &str,
         trending: bool,
     ) -> Response<Full<Bytes>> {
         if request.method() != Method::GET {
@@ -634,11 +635,16 @@ impl Server {
             .unwrap_or_default();
         let trimmed = query.trim();
         let key_encoded = percent_encode(&self.config.klipy_api_key);
+        let segment = if kind == "stickers" {
+            "stickers"
+        } else {
+            "gifs"
+        };
         let url = if trending || trimmed.is_empty() {
-            format!("https://api.klipy.com/api/v1/{key_encoded}/gifs/trending?per_page=24")
+            format!("https://api.klipy.com/api/v1/{key_encoded}/{segment}/trending?per_page=24")
         } else {
             format!(
-                "https://api.klipy.com/api/v1/{key_encoded}/gifs/search?q={}&per_page=24",
+                "https://api.klipy.com/api/v1/{key_encoded}/{segment}/search?q={}&per_page=24",
                 percent_encode(trimmed)
             )
         };
@@ -698,10 +704,15 @@ fn parse_klipy_results(raw: &[u8], allowed_hosts: &[String]) -> Vec<GifResult> {
                 .to_owned();
             let full_node = item
                 .pointer("/file/md/gif")
+                .or_else(|| item.pointer("/file/md/webp"))
                 .or_else(|| item.pointer("/file/hd/gif"))
-                .or_else(|| item.pointer("/file/sm/gif"));
+                .or_else(|| item.pointer("/file/hd/webp"))
+                .or_else(|| item.pointer("/file/sm/gif"))
+                .or_else(|| item.pointer("/file/sm/webp"));
             let preview_node = item
-                .pointer("/file/sm/gif")
+                .pointer("/file/sm/webp")
+                .or_else(|| item.pointer("/file/sm/gif"))
+                .or_else(|| item.pointer("/file/xs/webp"))
                 .or_else(|| item.pointer("/file/xs/gif"))
                 .or(full_node);
             let url = full_node?.get("url")?.as_str()?.to_owned();

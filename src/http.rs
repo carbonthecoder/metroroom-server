@@ -218,10 +218,16 @@ impl Server {
             return self.handle_media_get(&request, room_code, filename);
         }
         if path == "/api/gifs/trending" {
-            return self.handle_gif_proxy(request, true).await;
+            return self.handle_klipy_proxy(request, "gifs", true).await;
         }
         if path == "/api/gifs/search" {
-            return self.handle_gif_proxy(request, false).await;
+            return self.handle_klipy_proxy(request, "gifs", false).await;
+        }
+        if path == "/api/stickers/trending" {
+            return self.handle_klipy_proxy(request, "stickers", true).await;
+        }
+        if path == "/api/stickers/search" {
+            return self.handle_klipy_proxy(request, "stickers", false).await;
         }
         plain(StatusCode::NOT_FOUND, "404 page not found\n")
     }

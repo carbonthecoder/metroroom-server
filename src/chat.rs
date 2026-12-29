@@ -346,7 +346,11 @@ impl Server {
                 media_width = info.width.clamp(0, 8192);
                 media_height = info.height.clamp(0, 8192);
             } else if !gif_url.is_empty() {
-                media_kind = "gif".into();
+                media_kind = if p.media_kind == "sticker" {
+                    "sticker".into()
+                } else {
+                    "gif".into()
+                };
                 media_width = p.media_width.clamp(0, 4096);
                 media_height = p.media_height.clamp(0, 4096);
             }
