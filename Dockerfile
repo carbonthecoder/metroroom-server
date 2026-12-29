@@ -17,9 +17,10 @@ RUN cargo build --release --locked
 
 FROM alpine:3.25
 
-RUN addgroup -g 1000 metrolist && \
+RUN apk add --no-cache curl && \
+    addgroup -g 1000 metrolist && \
     adduser -D -u 1000 -G metrolist metrolist && \
-    install -d -o metrolist -g metrolist /app/data
+    install -d -o metrolist -g metrolist /app/data /app/uploads
 
 WORKDIR /app
 
@@ -28,6 +29,7 @@ COPY --from=builder /build/target/release/metroserver ./
 USER metrolist
 
 ENV DATABASE_FILE=/app/data/metroserver.db
+ENV UPLOAD_DIR=/app/uploads
 VOLUME /app/data
 
 EXPOSE 8080

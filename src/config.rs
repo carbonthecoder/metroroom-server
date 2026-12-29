@@ -120,6 +120,24 @@ pub const FEATURE_REPLACE_QUEUE: &str = "replace_queue";
 pub const FEATURE_HOST_SEQUENCE: &str = "host_sequence";
 pub const FEATURE_TRACK_REVISION: &str = "track_revision";
 pub const FEATURE_UPDATE_TRACK: &str = "update_track";
+pub const FEATURE_CHAT: &str = "chat";
+pub const FEATURE_MEDIA: &str = "media";
+pub const MSG_TYPE_CHAT_SEND: &str = "chat_send";
+pub const MSG_TYPE_CHAT_MESSAGE: &str = "chat_message";
+pub const MSG_TYPE_CHAT_HISTORY: &str = "chat_history";
+pub const MSG_TYPE_CHAT_REACT: &str = "chat_react";
+pub const MSG_TYPE_CHAT_REACTION_EVENT: &str = "chat_reaction_event";
+pub const MSG_TYPE_CHAT_DELETE: &str = "chat_delete";
+pub const MSG_TYPE_CHAT_DELETED: &str = "chat_deleted";
+pub const MSG_TYPE_CHAT_MUTE: &str = "chat_mute";
+pub const MSG_TYPE_CHAT_TOGGLE: &str = "chat_toggle";
+pub const MSG_TYPE_CHAT_MODERATION: &str = "chat_moderation";
+pub const MSG_TYPE_FLOATING_REACTION: &str = "floating_reaction";
+pub const MSG_TYPE_FLOATING_REACTION_EVENT: &str = "floating_reaction_event";
+pub const DEFAULT_MAX_UPLOAD_BYTES: u64 = 10 * 1024 * 1024;
+pub const DEFAULT_MAX_ROOM_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
+pub const DEFAULT_MAX_GLOBAL_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const DEFAULT_ALLOWED_GIF_HOSTS: &str = "klipy.com,giphy.com,giphyusercontent.com";
 pub const ACTION_PLAY: &str = "play";
 pub const ACTION_PAUSE: &str = "pause";
 pub const ACTION_SEEK: &str = "seek";
@@ -132,7 +150,7 @@ pub const ACTION_QUEUE_CLEAR: &str = "queue_clear";
 pub const ACTION_SYNC_QUEUE: &str = "sync_queue";
 pub const ACTION_SET_VOLUME: &str = "set_volume";
 pub const ACTION_UPDATE_TRACK: &str = "update_track";
-pub const SERVER_FEATURES: [&str; 10] = [
+pub const SERVER_FEATURES: [&str; 12] = [
     FEATURE_REQUEST_ID,
     FEATURE_ORIGIN_TAG,
     FEATURE_DRIFT_REPORT,
@@ -143,6 +161,8 @@ pub const SERVER_FEATURES: [&str; 10] = [
     FEATURE_HOST_SEQUENCE,
     FEATURE_TRACK_REVISION,
     FEATURE_UPDATE_TRACK,
+    FEATURE_CHAT,
+    FEATURE_MEDIA,
 ];
 
 #[derive(Clone, Debug)]
@@ -154,6 +174,14 @@ pub struct Config {
     pub ua_policy_file: PathBuf,
     /// Empty when `/uas` is disabled.
     pub ua_admin_token: String,
+    /// Ephemeral upload root wiped on room close and server startup.
+    pub upload_dir: PathBuf,
+    pub max_upload_bytes: u64,
+    pub max_room_upload_bytes: u64,
+    pub max_global_upload_bytes: u64,
+    /// Empty when GIF search proxy is disabled.
+    pub klipy_api_key: String,
+    pub allowed_gif_hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,6 +219,36 @@ impl Config {
             )?,
             ua_policy_file: lookup("UA_POLICY_FILE").unwrap_or_default().into(),
             ua_admin_token: lookup("UA_ADMIN_TOKEN").unwrap_or_default(),
+            upload_dir: non_empty("UPLOAD_DIR")
+                .unwrap_or_else(|| "uploads".into())
+                .into(),
+            max_upload_bytes: match non_empty("MAX_UPLOAD_BYTES") {
+                Some(v) => v
+                    .parse()
+                    .map_err(|e| ConfigError(format!("invalid MAX_UPLOAD_BYTES {v:?}: {e}")))?,
+                None => DEFAULT_MAX_UPLOAD_BYTES,
+            },
+            max_room_upload_bytes: match non_empty("MAX_ROOM_UPLOAD_BYTES") {
+                Some(v) => v.parse().map_err(|e| {
+                    ConfigError(format!("invalid MAX_ROOM_UPLOAD_BYTES {v:?}: {e}"))
+                })?,
+                None => DEFAULT_MAX_ROOM_UPLOAD_BYTES,
+            },
+            max_global_upload_bytes: match non_empty("MAX_GLOBAL_UPLOAD_BYTES") {
+                Some(v) => v.parse().map_err(|e| {
+                    ConfigError(format!("invalid MAX_GLOBAL_UPLOAD_BYTES {v:?}: {e}"))
+                })?,
+                None => DEFAULT_MAX_GLOBAL_UPLOAD_BYTES,
+            },
+            klipy_api_key: lookup("KLIPY_API_KEY").unwrap_or_default(),
+            allowed_gif_hosts: lookup("ALLOWED_GIF_HOSTS")
+                .as_deref()
+                .unwrap_or(DEFAULT_ALLOWED_GIF_HOSTS)
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
         })
     }
 }

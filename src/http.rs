@@ -179,8 +179,8 @@ impl Server {
         let _ = stream.set_nodelay(true);
         let server = self.clone();
         let service = service_fn(move |request| {
-            let response = server.clone().route(request, peer);
-            async move { Ok::<_, Infallible>(response) }
+            let server = server.clone();
+            async move { Ok::<_, Infallible>(server.route(request, peer).await) }
         });
         let connection = http1::Builder::new()
             .timer(TokioTimer::new())
@@ -198,13 +198,32 @@ impl Server {
             }
         }
     }
-    fn route(self: Arc<Self>, request: Request<Incoming>, peer: SocketAddr) -> Response<Body> {
-        match request.uri().path() {
-            "/health" => response(StatusCode::OK, "application/json", "{\"status\":\"ok\"}\n"),
-            "/uas" if !self.config.ua_admin_token.is_empty() => self.user_agent_report(&request),
-            "/ws" => self.upgrade(request, peer),
-            _ => plain(StatusCode::NOT_FOUND, "404 page not found\n"),
+    async fn route(self: Arc<Self>, request: Request<Incoming>, peer: SocketAddr) -> Response<Body> {
+        let path = request.uri().path();
+        if path == "/health" {
+            return response(StatusCode::OK, "application/json", "{\"status\":\"ok\"}\n");
         }
+        if path == "/uas" && !self.config.ua_admin_token.is_empty() {
+            return self.user_agent_report(&request);
+        }
+        if path == "/ws" {
+            return self.upgrade(request, peer);
+        }
+        if path == "/media/upload" {
+            return self.handle_media_upload(request).await;
+        }
+        if let Some(rest) = path.strip_prefix("/media/")
+            && let Some((room_code, filename)) = rest.split_once('/')
+        {
+            return self.handle_media_get(&request, room_code, filename);
+        }
+        if path == "/api/gifs/trending" {
+            return self.handle_gif_proxy(request, true).await;
+        }
+        if path == "/api/gifs/search" {
+            return self.handle_gif_proxy(request, false).await;
+        }
+        plain(StatusCode::NOT_FOUND, "404 page not found\n")
     }
     fn user_agent_report(&self, request: &Request<Incoming>) -> Response<Body> {
         if request.method() != Method::GET {

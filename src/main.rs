@@ -31,6 +31,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let store = Arc::new(Store::open(&config.database_file)?);
     let server = Server::new(config, store, policy);
     server.load_state().await?;
+    server.cleanup_orphan_uploads();
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
     let mut reload = signal(SignalKind::hangup())?;

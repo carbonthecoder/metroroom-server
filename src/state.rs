@@ -197,6 +197,8 @@ pub struct RoomInner {
     pub last_host_sequence: u64,
     /// Revision of the latest `change_track`.
     pub track_revision: u64,
+    /// Ephemeral room chat and uploaded media state (never persisted to disk).
+    pub chat: crate::chat::RoomChat,
 }
 impl RoomInner {
     pub fn member(&self, id: &str) -> Option<&Member> {

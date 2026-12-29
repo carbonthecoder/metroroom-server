@@ -189,6 +189,7 @@ impl Server {
             ),
         );
         send_queue_title(client, &snapshot.state);
+        self.send_chat_history(&room, client);
 
         let mut registry = self.registry.write();
         let mut inner = room.inner.write();
@@ -276,6 +277,7 @@ impl Server {
                 ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
                 while sweeper.next_tick(&mut ticks).await {
                     sweeper.sweep_rooms(sweeper.now_ms()).await;
+                    sweeper.sweep_unattached_media();
                 }
             }),
         ]

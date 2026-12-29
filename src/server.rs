@@ -47,6 +47,8 @@ pub struct Registry {
     pub clients: HashMap<u64, Arc<Client>>,
     /// The room where each session token has a seat.
     pub tokens: HashMap<String, Arc<Room>>,
+    /// HTTP media / GIF proxy tokens scoped to an active room member.
+    pub media_tokens: HashMap<String, crate::media::MediaAuth>,
     /// Open connections per address, including those still upgrading.
     pub(crate) sources: HashMap<IpAddr, usize>,
     pub connections: usize,
@@ -153,6 +155,8 @@ pub struct Server {
     pub(crate) dirty_rooms: Mutex<HashSet<String>>,
     pub(crate) flush_gate: AsyncMutex<()>,
     pub(crate) last_flush: AtomicI64,
+    /// Total ephemeral upload bytes currently stored across all active rooms.
+    pub(crate) global_upload_bytes: Mutex<u64>,
 }
 impl Server {
     pub fn new(config: Config, store: Arc<Store>, policy: UaPolicy) -> Arc<Self> {
@@ -171,6 +175,7 @@ impl Server {
             dirty_rooms: Mutex::default(),
             flush_gate: AsyncMutex::default(),
             last_flush: AtomicI64::new(epoch_ms),
+            global_upload_bytes: Mutex::new(0),
         })
     }
     /// Server time in Unix milliseconds. It never jumps back while the process runs.
@@ -244,6 +249,12 @@ impl Server {
             MSG_TYPE_SUGGEST_TRACK => self.suggest_track(client, &request, &mut context).await,
             MSG_TYPE_APPROVE_SUGGESTION => self.approve_suggestion(client, &request).await,
             MSG_TYPE_REJECT_SUGGESTION => self.reject_suggestion(client, &request).await,
+            MSG_TYPE_CHAT_SEND => self.chat_send(client, &request, &mut context).await,
+            MSG_TYPE_CHAT_REACT => self.chat_react(client, &request).await,
+            MSG_TYPE_CHAT_DELETE => self.chat_delete(client, &request).await,
+            MSG_TYPE_CHAT_MUTE => self.chat_mute(client, &request).await,
+            MSG_TYPE_CHAT_TOGGLE => self.chat_toggle(client, &request).await,
+            MSG_TYPE_FLOATING_REACTION => self.floating_reaction(client, &request).await,
             MSG_TYPE_CLIENT_CAPABILITIES => negotiate(client, &request, &mut context),
             other => Err(error(
                 "unknown_message_type",

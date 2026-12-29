@@ -1,6 +1,8 @@
+pub mod chat;
 pub mod client;
 pub mod config;
 pub mod http;
+pub mod media;
 pub mod policy;
 pub mod server;
 pub mod state;

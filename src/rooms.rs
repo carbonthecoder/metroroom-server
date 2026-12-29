@@ -76,7 +76,7 @@ impl Server {
         client.set_member(&room, &user_id, &username);
         registry.tokens.insert(session_token.clone(), room.clone());
         self.mark_dirty(&room);
-        registry.rooms.insert(room_code.clone(), room);
+        registry.rooms.insert(room_code.clone(), room.clone());
         drop(registry);
         context.reply(
             client,
@@ -87,6 +87,7 @@ impl Server {
                 session_token,
             },
         );
+        self.send_chat_history(&room, client);
         Ok(())
     }
 
@@ -198,6 +199,7 @@ impl Server {
             0,
         );
         send_queue_title(&joining, &snapshot.state);
+        self.send_chat_history(&room, &joining);
         Ok(())
     }
 
@@ -274,6 +276,10 @@ impl Server {
         let member = registry
             .remove_member(&mut inner, &p.user_id)
             .ok_or_else(|| error("user_not_found", "User not found in room"))?;
+        inner.chat.remove_user_state(&p.user_id);
+        registry
+            .media_tokens
+            .retain(|_, auth| !(Arc::ptr_eq(&auth.room, &room) && auth.user_id == p.user_id));
         self.mark_dirty(&room);
         if let Some(target) = member.client() {
             target.send(
@@ -498,6 +504,10 @@ impl Server {
         let Some(member) = registry.remove_member(inner, id) else {
             return;
         };
+        inner.chat.remove_user_state(id);
+        registry
+            .media_tokens
+            .retain(|_, auth| !(Arc::ptr_eq(&auth.room, room) && auth.user_id == id));
         self.mark_dirty(room);
         announce_departure(inner, member);
         if inner.host_id == id {
@@ -523,6 +533,24 @@ impl Server {
             return;
         };
         registry.rooms.remove(&room.code);
+        let wiped_bytes = inner.chat.upload_bytes;
+        inner.chat.messages.clear();
+        inner.chat.muted_users.clear();
+        inner.chat.media_files.clear();
+        inner.chat.upload_bytes = 0;
+        let upload_dir = self.room_upload_dir(&room.code);
+        if upload_dir.exists()
+            && let Err(err) = std::fs::remove_dir_all(&upload_dir)
+        {
+            tracing::warn!(%err, room = %room.code, "Failed to delete room upload directory");
+        }
+        if wiped_bytes > 0 {
+            let mut global = self.global_upload_bytes.lock();
+            *global = global.saturating_sub(wiped_bytes);
+        }
+        registry
+            .media_tokens
+            .retain(|_, auth| auth.room.code != room.code);
         self.mark_dirty(room);
         for member in inner.members.drain(..) {
             registry.tokens.remove(&member.token);
