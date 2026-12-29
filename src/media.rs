@@ -581,7 +581,6 @@ impl Server {
         let mut buf = Vec::new();
         let max_file = self.config.max_upload_bytes;
         if file
-            .by_ref()
             .take(max_file + 1)
             .read_to_end(&mut buf)
             .is_err()
